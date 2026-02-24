@@ -18,7 +18,7 @@ This project:
 
 # 🏗 Architecture Overview
 
-## Indexing Pipeline (Crawler + Vector Builder)
+## 1️⃣ Indexing Pipeline (Crawler + Vector Builder)
 
 The indexing script:
 
@@ -94,7 +94,7 @@ TODO:
 
 # ⚙️ Setup Instructions
 
-## Install Dependencies
+## 1️⃣ Install Dependencies
 
 ```
 pip install -r requirements.txt
@@ -134,7 +134,7 @@ This will:
 ## 4️⃣ Run the Tutor
 
 ```
-python ask.py
+python src/ask.py
 ```
 
 ---
