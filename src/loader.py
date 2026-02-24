@@ -4,16 +4,14 @@ import hashlib
 import shutil
 from collections import deque
 from urllib.parse import urljoin, urlparse, urlunparse, urldefrag
-
+import httpx
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from tqdm import tqdm
-
+from vectorstore import vs
 from langchain_community.document_loaders import WebBaseLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from langchain_chroma import Chroma
 
 load_dotenv()
 
@@ -27,8 +25,8 @@ TIMEOUT = 20
 PERSIST_DIR = "chroma_diffeq"
 COLLECTION = "diffeq_libretexts"
 
-EMBED_MODEL = "gemini-embedding-001"   
-REBUILD_INDEX = True # set False to keep existing index
+EMBED_MODEL = "gemini-embedding-001"
+REBUILD_INDEX = True  # set False to keep existing index
 
 HEADERS = {"user-agent": "diffeq-rag-bot/0.1"}
 
@@ -50,17 +48,35 @@ def is_valid_book_url(url: str) -> bool:
     if not u.startswith(BOOK_PREFIX_NORM):
         return False
 
-    bad_substrings = [ # common junk URLs (not fully tested)
-        "/Special:", "action=", "oldid=", "printable=yes", "diff=", "title=Special",
-        "/User:", "/Talk:", "/File:", "/Template:",
+    bad_substrings = [  # common junk URLs (not fully tested)
+        "/Special:",
+        "action=",
+        "oldid=",
+        "printable=yes",
+        "diff=",
+        "title=Special",
+        "/User:",
+        "/Talk:",
+        "/File:",
+        "/Template:",
     ]
     return not any(b in url for b in bad_substrings)
 
 
+async def fetch_html_async(url: str) -> str | None:
+    async with httpx.AsyncClient(timeout=0.6) as client:
+        response = await client.get(url)
+        if response.status_code != 200:
+            return None
+        return response.text
+
+
 def fetch_html(url: str) -> str | None:
     try:
+        print("Attempting to fetch url")
         r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
         if r.status_code != 200:
+            print("Failed to fetch")
             return None
         return r.text
     except Exception:
@@ -71,7 +87,7 @@ def extract_links(base_url: str, html: str) -> list[str]:
     soup = BeautifulSoup(html, "html.parser")
     links: list[str] = []
     for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
+        href = a["href"].strip()  # type: ignore
         if not href:
             continue
         abs_url = normalize_url(urljoin(base_url, href))
@@ -136,16 +152,8 @@ def main():
     chunks = splitter.split_documents(docs)
     print(f"Split into {len(chunks)} chunks")
 
-    embeddings = GoogleGenerativeAIEmbeddings(model=EMBED_MODEL)
-
     if REBUILD_INDEX and os.path.isdir(PERSIST_DIR):
         shutil.rmtree(PERSIST_DIR)
-
-    vs = Chroma(
-        persist_directory=PERSIST_DIR,
-        collection_name=COLLECTION,
-        embedding_function=embeddings,
-    )
 
     ids, texts, metadatas = [], [], []
     for c in chunks:
@@ -158,12 +166,10 @@ def main():
     BATCH = 128
     for i in tqdm(range(0, len(texts), BATCH), desc="Embedding + storing"):
         vs.add_texts(
-            texts=texts[i:i+BATCH],
-            metadatas=metadatas[i:i+BATCH],
-            ids=ids[i:i+BATCH],
+            texts=texts[i : i + BATCH],
+            metadatas=metadatas[i : i + BATCH],
+            ids=ids[i : i + BATCH],
         )
-
-    print(f"Done. Chroma saved to ./{PERSIST_DIR} collection={COLLECTION}")
 
 
 if __name__ == "__main__":

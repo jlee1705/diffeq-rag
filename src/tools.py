@@ -8,9 +8,7 @@ from langchain.chat_models import init_chat_model
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import tool
 
-from langchain_chroma import Chroma
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
-
+from vectorstore import vs
 from settings import get_settings
 
 settings = get_settings()
@@ -22,6 +20,7 @@ model = init_chat_model(
     model=settings.model,
     model_provider="google_genai",
 )
+
 
 # -----------------------
 # Your existing refine_query tool
@@ -70,7 +69,6 @@ Return only structured output.
 """
 
 
-
 @tool(args_schema=ImproveSearchQuery)
 def refine_query(
     user_request: str,
@@ -91,9 +89,7 @@ def refine_query(
     llm = model.with_structured_output(RefinedQuery)
     chain = prompt.partial(num_queries=queries) | llm
 
-    response = chain.invoke(
-        {"user_request": user_request, "user_intent": user_intent}
-    )
+    response = chain.invoke({"user_request": user_request, "user_intent": user_intent})
 
     rq = RefinedQuery.model_validate(response)
     qs = rq.queries[:queries]
@@ -102,32 +98,17 @@ def refine_query(
     return qs
 
 
-# -----------------------
-# NEW: Vector store + retrieval tool
-# -----------------------
-
-# Update these to match your persisted Chroma setup:
-PERSIST_DIR = "chroma_diffeq"
-COLLECTION = "diffeq_libretexts"
-
-_embeddings = GoogleGenerativeAIEmbeddings(model=settings.embedding_model)
-
-vector_store = Chroma(
-    persist_directory=PERSIST_DIR,
-    collection_name=COLLECTION,
-    embedding_function=_embeddings,
-)
-
-
 class RetrieveInput(BaseModel):
     query: Union[str, List[str]]
     k: int = 8  # default top-k returned to the model
 
+
 # Helper function for deduplication based on source + content hash
-def _doc_key(doc) -> str: 
+def _doc_key(doc) -> str:
     source = str(doc.metadata.get("source", ""))
     content_hash = hashlib.md5(doc.page_content.encode("utf-8")).hexdigest()
     return f"{source}::{content_hash}"
+
 
 # Helper funtion purely for formatting the retrieved docs into a single string for the agent to read
 def _serialize_docs(docs) -> str:
@@ -143,7 +124,9 @@ def _serialize_docs(docs) -> str:
 
 
 @tool(args_schema=RetrieveInput, response_format="content_and_artifact")
-def retrieve_diffeq(query: Union[str, List[str]], k: int = 8) -> Tuple[str, List]: # Probably should lower k for faster response times
+def retrieve_diffeq(
+    query: Union[str, List[str]], k: int = 8
+) -> Tuple[str, List]:  # Probably should lower k for faster response times
     """Retrieve relevant excerpts from the diffeq database.
     Accepts a single query string, or a list of refined queries (recommended).
     Returns (serialized_text, docs_artifact).
@@ -157,7 +140,7 @@ def retrieve_diffeq(query: Union[str, List[str]], k: int = 8) -> Tuple[str, List
     per_query_k = max(2, min(4, k))
 
     for q in queries:
-        docs = vector_store.similarity_search(q, k=per_query_k)
+        docs = vs.similarity_search(q, k=per_query_k)
         for d in docs:
             key = _doc_key(d)
             if key in seen:
@@ -167,7 +150,7 @@ def retrieve_diffeq(query: Union[str, List[str]], k: int = 8) -> Tuple[str, List
 
     # If still short, backfill from the best query
     if merged and len(merged) < k:
-        extra = vector_store.similarity_search(queries[0], k=k)
+        extra = vs.similarity_search(queries[0], k=k)
         for d in extra:
             key = _doc_key(d)
             if key not in seen:
