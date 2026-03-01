@@ -8,7 +8,7 @@ from langchain.chat_models import init_chat_model
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.tools import tool
 
-from vectorstore import vs
+from vectorstore import vs_chroma as vs
 from settings import get_settings
 
 settings = get_settings()

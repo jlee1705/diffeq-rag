@@ -2,6 +2,8 @@
 __pycache__/
 *.py[codz]
 *$py.class
+src\chroma_diffeq
+chroma_diffeq
 
 # C extensions
 *.so

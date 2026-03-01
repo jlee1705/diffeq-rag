@@ -3,12 +3,11 @@ import time
 import hashlib
 from collections import deque
 from urllib.parse import urljoin, urlparse, urlunparse, urldefrag
-import httpx
 import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from tqdm import tqdm
-from vectorstore import vs
+from vectorstore import vs_chroma as vs
 from langchain_community.document_loaders import WebBaseLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
