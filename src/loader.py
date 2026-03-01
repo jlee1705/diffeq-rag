@@ -1,7 +1,6 @@
 import os
 import time
 import hashlib
-import shutil
 from collections import deque
 from urllib.parse import urljoin, urlparse, urlunparse, urldefrag
 import httpx
@@ -22,8 +21,6 @@ MAX_PAGES = 1200
 REQUEST_DELAY = 0.6
 TIMEOUT = 20
 
-PERSIST_DIR = "chroma_diffeq"
-COLLECTION = "diffeq_libretexts"
 
 EMBED_MODEL = "gemini-embedding-001"
 REBUILD_INDEX = True  # set False to keep existing index
@@ -61,14 +58,6 @@ def is_valid_book_url(url: str) -> bool:
         "/Template:",
     ]
     return not any(b in url for b in bad_substrings)
-
-
-async def fetch_html_async(url: str) -> str | None:
-    async with httpx.AsyncClient(timeout=0.6) as client:
-        response = await client.get(url)
-        if response.status_code != 200:
-            return None
-        return response.text
 
 
 def fetch_html(url: str) -> str | None:
@@ -151,9 +140,6 @@ def main():
     splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
     chunks = splitter.split_documents(docs)
     print(f"Split into {len(chunks)} chunks")
-
-    if REBUILD_INDEX and os.path.isdir(PERSIST_DIR):
-        shutil.rmtree(PERSIST_DIR)
 
     ids, texts, metadatas = [], [], []
     for c in chunks:
