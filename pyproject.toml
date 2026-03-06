@@ -4,7 +4,7 @@ version = "0.1.0"
 description = ""
 authors = [
     {name = "Luciano Bermudez",email = "lberm007@ucr.edu"},
-    {name = "Aishwarya Marishetty ",email = "amari070@ucr.edu"}
+    {name = "Justin Lee ",email = ""}
 ]
 readme = "README.md"
 requires-python = ">=3.10,<4.0.0"
